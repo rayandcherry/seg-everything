@@ -3,6 +3,7 @@
 __pycache__/
 *-checkpoint.ipynb
 .venv
+.worktrees/
 *.egg*
 build/*
 _C.*
