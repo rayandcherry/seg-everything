@@ -77,4 +77,33 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
         Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
         return Response(content=buf.getvalue(), media_type="image/png")
 
+    from sam2_pick.output import to_alpha_png, next_filename
+
+    class SaveReq(BaseModel):
+        mask_ids: list[str]
+
+    def _compose_alpha_png(mask_ids: list[str]) -> bytes:
+        if not mask_ids:
+            raise HTTPException(400, "mask_ids must not be empty")
+        for mid in mask_ids:
+            try:
+                picker.get_mask(mid)
+            except KeyError:
+                raise HTTPException(404, f"mask not found: {mid}")
+        union_inf = picker.union_masks(mask_ids)
+        union_orig = picker.upscale_mask(union_inf)
+        return to_alpha_png(picker.image_orig, union_orig)
+
+    @app.post("/api/save")
+    def api_save(req: SaveReq):
+        png = _compose_alpha_png(req.mask_ids)
+        path = next_filename(output_dir, image_basename)
+        path.write_bytes(png)
+        return {"path": str(path), "filename": path.name}
+
+    @app.post("/api/copy")
+    def api_copy(req: SaveReq):
+        png = _compose_alpha_png(req.mask_ids)
+        return Response(content=png, media_type="image/png")
+
     return app
