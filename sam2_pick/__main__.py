@@ -33,6 +33,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     args.output.mkdir(parents=True, exist_ok=True)
 
+    from sam2_pick.inference import _MODEL_CKPT
+    ckpt_path = Path(_MODEL_CKPT[args.model])
+    if not ckpt_path.exists():
+        print(f"error: checkpoint not found at {ckpt_path}", file=sys.stderr)
+        print(f"hint: run `cd checkpoints && ./download_ckpts.sh` to download all sizes,", file=sys.stderr)
+        print(f"      or download just this one: {ckpt_path.name}", file=sys.stderr)
+        return 1
+
     print(f"loading SAM2 ({args.model})...", flush=True)
     picker = SAM2Picker(model_size=args.model)
     print(f"computing image embedding for {args.image}...", flush=True)
@@ -45,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     if port != args.port:
         print(f"port {args.port} busy, using {port}", file=sys.stderr)
     print(f"sam2_pick running at http://localhost:{port}", flush=True)
+    if not args.no_browser:
+        import threading, webbrowser
+        url = f"http://localhost:{port}"
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
     return 0
 
