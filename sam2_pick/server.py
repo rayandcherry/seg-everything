@@ -2,10 +2,10 @@
 import io
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from sam2_pick.inference import SAM2Picker
 
@@ -13,7 +13,7 @@ from sam2_pick.inference import SAM2Picker
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> FastAPI:
+def create_app(picker: SAM2Picker, output_dir: Path) -> FastAPI:
     app = FastAPI(title="sam2_pick")
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
@@ -35,8 +35,24 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
         return {
             "original_size": picker.original_size,
             "inference_size": picker.inference_size,
-            "image_basename": image_basename,
+            "image_basename": picker.image_basename,
             "output_dir": str(output_dir),
+        }
+
+    @app.post("/api/load_image")
+    async def api_load_image(file: UploadFile = File(...)):
+        data = await file.read()
+        if not data:
+            raise HTTPException(400, "empty file")
+        basename = Path(file.filename or "image").stem or "image"
+        try:
+            picker.load_image_bytes(data, basename)
+        except UnidentifiedImageError:
+            raise HTTPException(400, "not a recognizable image")
+        return {
+            "original_size": picker.original_size,
+            "inference_size": picker.inference_size,
+            "image_basename": picker.image_basename,
         }
 
     from pydantic import BaseModel, Field
@@ -105,7 +121,8 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
     @app.post("/api/save")
     def api_save(req: SaveReq):
         png = _compose_alpha_png(req.mask_ids)
-        path = next_filename(output_dir, image_basename)
+        assert picker.image_basename is not None
+        path = next_filename(output_dir, picker.image_basename)
         path.write_bytes(png)
         return {"path": str(path), "filename": path.name}
 

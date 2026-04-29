@@ -9,16 +9,17 @@ const state = {
   ctxs: {},
 };
 
-async function init() {
+async function loadImageFromServer() {
   state.info = await fetch("/api/info").then(r => r.json());
   state.inferenceSize = { w: state.info.inference_size[0], h: state.info.inference_size[1] };
   state.originalSize = { w: state.info.original_size[0], h: state.info.original_size[1] };
   state.imageBasename = state.info.image_basename;
 
   const img = new Image();
+  // bust the browser cache when re-fetching after a swap
   await new Promise((res, rej) => {
     img.onload = res; img.onerror = rej;
-    img.src = "/api/image";
+    img.src = "/api/image?t=" + Date.now();
   });
   state.image = img;
 
@@ -28,12 +29,29 @@ async function init() {
     c.height = state.inferenceSize.h;
     state.canvases[id] = c;
     state.ctxs[id] = c.getContext("2d");
+    state.ctxs[id].clearRect(0, 0, c.width, c.height);
   }
   state.ctxs["image-canvas"].drawImage(img, 0, 0);
-  console.log("sam2_pick ready", state.info);
+  document.getElementById("image-name").textContent = state.imageBasename || "";
 }
 
-init().catch(e => { console.error(e); alert("init failed: " + e.message); });
+function clearSessionState() {
+  state.currentClicks = [];
+  state.currentCandidates = [];
+  state.currentCandidateIdx = 0;
+  for (const item of state.collection || []) URL.revokeObjectURL(item.thumbnailUrl);
+  state.collection = [];
+  state.selectedCollectionIds = new Set();
+  collectionCounter = 0;
+  if (state.ctxs["overlay-canvas"]) {
+    state.ctxs["overlay-canvas"].clearRect(0, 0, state.inferenceSize.w, state.inferenceSize.h);
+    state.ctxs["markers-canvas"].clearRect(0, 0, state.inferenceSize.w, state.inferenceSize.h);
+  }
+  updateCandidateLabel();
+  renderCollection();
+}
+
+loadImageFromServer().catch(e => { console.error(e); alert("init failed: " + e.message); });
 
 // Currently active selection
 state.currentClicks = [];          // [{x, y, label}] in inference coords
@@ -297,5 +315,29 @@ document.getElementById("btn-save-union").addEventListener("click", async () => 
     showToast(`Saved union → ${filename}`);
   } catch (e) {
     showToast("Save failed: " + e.message);
+  }
+});
+
+const fileInput = document.getElementById("file-input");
+const btnLoad = document.getElementById("btn-load");
+btnLoad.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", async () => {
+  const f = fileInput.files?.[0];
+  if (!f) return;
+  btnLoad.disabled = true;
+  showToast(`Loading ${f.name}…`, 60_000);
+  try {
+    const fd = new FormData();
+    fd.append("file", f);
+    const r = await fetch("/api/load_image", { method: "POST", body: fd });
+    if (!r.ok) throw new Error(await r.text());
+    clearSessionState();
+    await loadImageFromServer();
+    showToast(`Loaded ${state.imageBasename}`);
+  } catch (e) {
+    showToast("Load failed: " + e.message);
+  } finally {
+    btnLoad.disabled = false;
+    fileInput.value = "";  // allow re-selecting the same file
   }
 });

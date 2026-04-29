@@ -1,4 +1,5 @@
 """SAM2 click-prompt wrapper. Holds image + embedding + mask store in memory."""
+import io
 import os
 from pathlib import Path
 from typing import Iterable
@@ -43,11 +44,13 @@ class SAM2Picker:
         sam2 = build_sam2(_MODEL_CFG[model_size], _MODEL_CKPT[model_size],
                           device=self.device, apply_postprocessing=False)
         self.predictor = SAM2ImagePredictor(sam2)
-        # populated by load_image
+        self.max_side = 1024
+        # populated by load_image / load_image_bytes
         self.image_orig: np.ndarray | None = None       # (H_orig, W_orig, 3) uint8
         self.image_resized: np.ndarray | None = None    # (H_inf, W_inf, 3) uint8
         self.original_size: tuple[int, int] | None = None    # (W_orig, H_orig)
         self.inference_size: tuple[int, int] | None = None   # (W_inf, H_inf)
+        self.image_basename: str | None = None
         # mask store: id -> mask at inference resolution (binary uint8)
         self._masks: dict[str, np.ndarray] = {}
         # low-res mask logits (256x256 float) per mask_id, used for iterative refinement
@@ -56,6 +59,20 @@ class SAM2Picker:
 
     def load_image(self, path: Path, max_side: int = 1024) -> None:
         pil = Image.open(path).convert("RGB")
+        self._set_image(pil, Path(path).stem, max_side)
+
+    def load_image_bytes(self, data: bytes, basename: str, max_side: int | None = None) -> None:
+        """Swap to a new image from raw bytes. Resets mask store."""
+        pil = Image.open(io.BytesIO(data)).convert("RGB")
+        self._set_image(pil, basename, max_side if max_side is not None else self.max_side)
+
+    def _set_image(self, pil: "Image.Image", basename: str, max_side: int) -> None:
+        # Drop any masks/logits from a previous image — their resolution is stale.
+        self._masks.clear()
+        self._logits.clear()
+        self._next_mask_id = 1
+        self.max_side = max_side
+        self.image_basename = basename
         self.image_orig = np.array(pil)
         self.original_size = pil.size  # (W, H)
         w, h = pil.size

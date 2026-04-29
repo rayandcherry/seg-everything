@@ -46,8 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"computing image embedding for {args.image}...", flush=True)
     picker.load_image(args.image, max_side=args.max_side)
 
-    image_basename = args.image.stem
-    app = create_app(picker, args.output, image_basename)
+    app = create_app(picker, args.output)
 
     port = _find_free_port(args.port)
     if port != args.port:
