@@ -266,3 +266,29 @@ document.getElementById("collection-list").addEventListener("click", async (ev) 
   }
   renderCollection();
 });
+
+document.getElementById("btn-copy-union").addEventListener("click", async () => {
+  const ids = [...state.selectedCollectionIds]
+    .map(id => state.collection.find(c => c.id === id)?.mask_id)
+    .filter(Boolean);
+  if (!ids.length) return;
+  try {
+    await copyMaskIdsToClipboard(ids);
+    showToast(`Copied union of ${ids.length}`);
+  } catch (e) {
+    showToast("Copy failed: " + e.message);
+  }
+});
+
+document.getElementById("btn-save-union").addEventListener("click", async () => {
+  const ids = [...state.selectedCollectionIds]
+    .map(id => state.collection.find(c => c.id === id)?.mask_id)
+    .filter(Boolean);
+  if (!ids.length) return;
+  try {
+    const { filename } = await saveMaskIds(ids);
+    showToast(`Saved union → ${filename}`);
+  } catch (e) {
+    showToast("Save failed: " + e.message);
+  }
+});
