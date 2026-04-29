@@ -109,12 +109,19 @@ async function runPredict() {
 state.canvases["markers-canvas"] = document.getElementById("markers-canvas");
 state.canvases["markers-canvas"].style.pointerEvents = "auto";
 state.canvases["markers-canvas"].addEventListener("click", async (ev) => {
-  // Only plain click in this task. Modifiers handled in Task 10.
-  if (ev.shiftKey || ev.altKey) return;
   const { x, y } = eventToInferenceCoords(ev);
-  state.currentClicks = [{ x, y, label: 1 }];
+  if (ev.shiftKey) {
+    state.currentClicks.push({ x, y, label: 1 });
+  } else if (ev.altKey) {
+    if (!state.currentClicks.length) return;  // negative needs an existing positive
+    state.currentClicks.push({ x, y, label: 0 });
+  } else {
+    state.currentClicks = [{ x, y, label: 1 }];
+  }
   await runPredict();
 });
+// Prevent context menu on Option+click on macOS just in case
+state.canvases["markers-canvas"].addEventListener("contextmenu", (ev) => ev.preventDefault());
 
 function updateCandidateLabel() {
   const el = document.getElementById("candidate-label");
@@ -142,4 +149,58 @@ document.getElementById("btn-reset").addEventListener("click", () => {
   state.ctxs["overlay-canvas"].clearRect(0, 0, state.inferenceSize.w, state.inferenceSize.h);
   state.ctxs["markers-canvas"].clearRect(0, 0, state.inferenceSize.w, state.inferenceSize.h);
   updateCandidateLabel();
+});
+
+state.collection = [];           // [{id, mask_id, thumbnailUrl}]
+state.selectedCollectionIds = new Set();
+let collectionCounter = 0;
+
+async function fetchThumbnail(maskId) {
+  // Use /api/copy with single id to get a cropped-feel thumbnail.
+  // (The API returns full-canvas alpha PNG; the browser renders fine via CSS object-fit.)
+  const blob = await fetch("/api/copy", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mask_ids: [maskId] }),
+  }).then(r => r.blob());
+  return URL.createObjectURL(blob);
+}
+
+function renderCollection() {
+  const ul = document.getElementById("collection-list");
+  ul.innerHTML = "";
+  for (const item of state.collection) {
+    const li = document.createElement("li");
+    li.dataset.id = item.id;
+    if (state.selectedCollectionIds.has(item.id)) li.classList.add("selected");
+    const img = document.createElement("img");
+    img.src = item.thumbnailUrl;
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const copyBtn = document.createElement("button");
+    copyBtn.textContent = "⎘ Copy";
+    copyBtn.dataset.action = "copy";
+    const saveBtn = document.createElement("button");
+    saveBtn.textContent = "⤓ Save";
+    saveBtn.dataset.action = "save";
+    actions.append(copyBtn, saveBtn);
+    li.append(img, actions);
+    ul.append(li);
+  }
+  updateUnionButtons();
+}
+
+function updateUnionButtons() {
+  const has = state.selectedCollectionIds.size > 0;
+  document.getElementById("btn-copy-union").disabled = !has;
+  document.getElementById("btn-save-union").disabled = !has;
+}
+
+document.getElementById("btn-add").addEventListener("click", async () => {
+  if (!state.currentCandidates.length) return;
+  const cand = state.currentCandidates[state.currentCandidateIdx];
+  const id = `c_${++collectionCounter}`;
+  const thumbnailUrl = await fetchThumbnail(cand.mask_id);
+  state.collection.push({ id, mask_id: cand.mask_id, thumbnailUrl });
+  renderCollection();
 });
