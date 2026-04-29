@@ -204,3 +204,65 @@ document.getElementById("btn-add").addEventListener("click", async () => {
   state.collection.push({ id, mask_id: cand.mask_id, thumbnailUrl });
   renderCollection();
 });
+
+function showToast(msg, ms = 2400) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+async function copyMaskIdsToClipboard(maskIds) {
+  const blob = await fetch("/api/copy", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mask_ids: maskIds }),
+  }).then(r => r.blob());
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+}
+
+async function saveMaskIds(maskIds) {
+  const r = await fetch("/api/save", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mask_ids: maskIds }),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+document.getElementById("collection-list").addEventListener("click", async (ev) => {
+  const li = ev.target.closest("li");
+  if (!li) return;
+  const item = state.collection.find(c => c.id === li.dataset.id);
+  if (!item) return;
+  const action = ev.target.dataset?.action;
+  if (action === "copy") {
+    try {
+      await copyMaskIdsToClipboard([item.mask_id]);
+      showToast("Copied to clipboard");
+    } catch (e) {
+      showToast("Copy failed: " + e.message);
+    }
+    return;
+  }
+  if (action === "save") {
+    try {
+      const { filename } = await saveMaskIds([item.mask_id]);
+      showToast(`Saved ${filename}`);
+    } catch (e) {
+      showToast("Save failed: " + e.message);
+    }
+    return;
+  }
+  // Click on the row (not a button) → toggle selection
+  if (ev.metaKey || ev.ctrlKey) {
+    if (state.selectedCollectionIds.has(item.id)) state.selectedCollectionIds.delete(item.id);
+    else state.selectedCollectionIds.add(item.id);
+  } else {
+    state.selectedCollectionIds.clear();
+    state.selectedCollectionIds.add(item.id);
+  }
+  renderCollection();
+});
