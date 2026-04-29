@@ -48,6 +48,7 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
 
     class PredictReq(BaseModel):
         clicks: list[Click]
+        prev_mask_id: str | None = None
 
     @app.post("/api/predict")
     def api_predict(req: PredictReq):
@@ -59,7 +60,13 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
         for c in req.clicks:
             if not (0 <= c.x < w and 0 <= c.y < h):
                 raise HTTPException(400, f"click out of range: ({c.x},{c.y}) in {w}x{h}")
-        cands = picker.predict([(c.x, c.y, c.label) for c in req.clicks])
+        try:
+            cands = picker.predict(
+                [(c.x, c.y, c.label) for c in req.clicks],
+                prev_mask_id=req.prev_mask_id,
+            )
+        except KeyError:
+            raise HTTPException(404, f"prev_mask_id not found: {req.prev_mask_id}")
         return {"candidates": cands}
 
     @app.get("/api/mask/{mask_id}")

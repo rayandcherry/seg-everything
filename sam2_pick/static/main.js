@@ -89,15 +89,20 @@ async function drawCurrentOverlay() {
 
 async function runPredict() {
   if (!state.currentClicks.length) return;
+  const body = { clicks: state.currentClicks };
+  // Refining: pass the currently displayed mask so SAM2 carves it iteratively
+  // (negative clicks would otherwise have minimal visible effect).
+  if (state.currentClicks.length > 1 && state.currentCandidates.length > 0) {
+    body.prev_mask_id = state.currentCandidates[state.currentCandidateIdx].mask_id;
+  }
   const r = await fetch("/api/predict", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ clicks: state.currentClicks }),
+    body: JSON.stringify(body),
   });
   if (!r.ok) { console.error(await r.text()); return; }
   const data = await r.json();
   state.currentCandidates = data.candidates;
-  // Pick highest-scoring as default
   state.currentCandidateIdx = 0;
   let best = -1;
   data.candidates.forEach((c, i) => { if (c.score > best) { best = c.score; state.currentCandidateIdx = i; } });

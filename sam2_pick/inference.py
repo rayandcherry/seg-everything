@@ -50,6 +50,8 @@ class SAM2Picker:
         self.inference_size: tuple[int, int] | None = None   # (W_inf, H_inf)
         # mask store: id -> mask at inference resolution (binary uint8)
         self._masks: dict[str, np.ndarray] = {}
+        # low-res mask logits (256x256 float) per mask_id, used for iterative refinement
+        self._logits: dict[str, np.ndarray] = {}
         self._next_mask_id = 1
 
     def load_image(self, path: Path, max_side: int = 1024) -> None:
@@ -67,26 +69,39 @@ class SAM2Picker:
         self.inference_size = pil_resized.size
         self.predictor.set_image(self.image_resized)
 
-    def predict(self, clicks: list[tuple[int, int, int]]) -> list[dict]:
+    def predict(self, clicks: list[tuple[int, int, int]],
+                prev_mask_id: str | None = None) -> list[dict]:
         """clicks: list of (x, y, label) at inference resolution. label: 1=positive, 0=negative.
 
-        Returns 3 candidate dicts: {mask_id, score, bbox: [x, y, w, h]}.
-        Stores each candidate mask in self._masks.
+        If prev_mask_id is given, refine that specific mask (multimask_output=False) using its
+        previous low-res logits as mask_input — this is the SAM2 iterative refinement pattern
+        and makes negative clicks actually carve the current mask. Returns 1 candidate.
+
+        Otherwise, run from-scratch segmentation with multimask_output=True. Returns 3 candidates.
         """
         if not clicks:
             raise ValueError("predict requires at least one click")
         coords = np.array([[x, y] for x, y, _ in clicks], dtype=np.float32)
         labels = np.array([lab for _, _, lab in clicks], dtype=np.int32)
-        masks, scores, _ = self.predictor.predict(
-            point_coords=coords, point_labels=labels, multimask_output=True,
-        )
-        # masks: (3, H_inf, W_inf) bool
+        if prev_mask_id is not None:
+            if prev_mask_id not in self._logits:
+                raise KeyError(prev_mask_id)
+            mask_input = self._logits[prev_mask_id][None, :, :]  # (1, 256, 256)
+            masks, scores, low_res = self.predictor.predict(
+                point_coords=coords, point_labels=labels,
+                mask_input=mask_input, multimask_output=False,
+            )
+        else:
+            masks, scores, low_res = self.predictor.predict(
+                point_coords=coords, point_labels=labels, multimask_output=True,
+            )
         out = []
         for i in range(masks.shape[0]):
             mask = masks[i].astype(np.uint8)
             mask_id = f"m_{self._next_mask_id:04d}"
             self._next_mask_id += 1
             self._masks[mask_id] = mask
+            self._logits[mask_id] = low_res[i]
             ys, xs = np.where(mask > 0)
             if xs.size == 0:
                 bbox = [0, 0, 0, 0]
