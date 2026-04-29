@@ -97,6 +97,7 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
                 picker.get_mask(mid)
             except KeyError:
                 raise HTTPException(404, f"mask not found: {mid}")
+        assert picker.image_orig is not None
         union_inf = picker.union_masks(mask_ids)
         union_orig = picker.upscale_mask(union_inf)
         return to_alpha_png(picker.image_orig, union_orig)

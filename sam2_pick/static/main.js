@@ -51,8 +51,10 @@ function eventToInferenceCoords(ev) {
 async function fetchMaskImage(maskId) {
   const blob = await fetch(`/api/mask/${maskId}`).then(r => r.blob());
   const img = new Image();
-  img.src = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
+  img.src = url;
   await img.decode();
+  URL.revokeObjectURL(url);
   return img;
 }
 
