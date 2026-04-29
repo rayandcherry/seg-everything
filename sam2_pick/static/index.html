@@ -3,10 +3,37 @@
 <head>
 <meta charset="utf-8">
 <title>sam2_pick</title>
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<p>sam2_pick is running. Frontend not implemented yet.</p>
-<p><img id="img" alt="loaded image"/></p>
-<script>document.getElementById("img").src = "/api/image";</script>
+<main>
+  <section class="canvas-area">
+    <div class="canvas-wrap">
+      <canvas id="image-canvas"></canvas>
+      <canvas id="overlay-canvas"></canvas>
+      <canvas id="markers-canvas"></canvas>
+    </div>
+    <div class="controls">
+      <button id="btn-reset">Reset</button>
+      <button id="btn-prev">◀</button>
+      <span id="candidate-label">— / —</span>
+      <button id="btn-next">▶</button>
+      <button id="btn-add">Add ★</button>
+    </div>
+    <div class="hint">
+      Click: new selection · ⇧ Shift+Click: add positive · ⌥ Option+Click: add negative
+    </div>
+  </section>
+  <aside class="sidebar">
+    <h2>Collection</h2>
+    <ul id="collection-list"></ul>
+    <div class="union-controls">
+      <button id="btn-copy-union" disabled>Copy ∪</button>
+      <button id="btn-save-union" disabled>Save ∪</button>
+    </div>
+    <div id="toast" class="toast" hidden></div>
+  </aside>
+</main>
+<script src="/static/main.js" type="module"></script>
 </body>
 </html>
