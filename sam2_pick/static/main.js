@@ -103,6 +103,7 @@ async function runPredict() {
   data.candidates.forEach((c, i) => { if (c.score > best) { best = c.score; state.currentCandidateIdx = i; } });
   await drawCurrentOverlay();
   drawMarkers();
+  updateCandidateLabel();
 }
 
 state.canvases["markers-canvas"] = document.getElementById("markers-canvas");
@@ -113,4 +114,32 @@ state.canvases["markers-canvas"].addEventListener("click", async (ev) => {
   const { x, y } = eventToInferenceCoords(ev);
   state.currentClicks = [{ x, y, label: 1 }];
   await runPredict();
+});
+
+function updateCandidateLabel() {
+  const el = document.getElementById("candidate-label");
+  if (!state.currentCandidates.length) { el.textContent = "— / —"; return; }
+  const c = state.currentCandidates[state.currentCandidateIdx];
+  el.textContent = `${state.currentCandidateIdx + 1} / ${state.currentCandidates.length}  iou=${c.score.toFixed(2)}`;
+}
+
+document.getElementById("btn-prev").addEventListener("click", async () => {
+  if (!state.currentCandidates.length) return;
+  state.currentCandidateIdx = (state.currentCandidateIdx - 1 + state.currentCandidates.length) % state.currentCandidates.length;
+  await drawCurrentOverlay();
+  updateCandidateLabel();
+});
+document.getElementById("btn-next").addEventListener("click", async () => {
+  if (!state.currentCandidates.length) return;
+  state.currentCandidateIdx = (state.currentCandidateIdx + 1) % state.currentCandidates.length;
+  await drawCurrentOverlay();
+  updateCandidateLabel();
+});
+document.getElementById("btn-reset").addEventListener("click", () => {
+  state.currentClicks = [];
+  state.currentCandidates = [];
+  state.currentCandidateIdx = 0;
+  state.ctxs["overlay-canvas"].clearRect(0, 0, state.inferenceSize.w, state.inferenceSize.h);
+  state.ctxs["markers-canvas"].clearRect(0, 0, state.inferenceSize.w, state.inferenceSize.h);
+  updateCandidateLabel();
 });
