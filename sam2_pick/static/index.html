@@ -8,16 +8,21 @@
 <body>
 <main>
   <section class="canvas-area">
-    <div class="canvas-wrap">
-      <canvas id="image-canvas"></canvas>
-      <canvas id="overlay-canvas"></canvas>
-      <canvas id="markers-canvas"></canvas>
+    <div class="canvas-scroll">
+      <div class="canvas-wrap">
+        <canvas id="image-canvas"></canvas>
+        <canvas id="overlay-canvas"></canvas>
+        <canvas id="markers-canvas"></canvas>
+      </div>
     </div>
     <div class="controls">
       <button id="btn-load">Load image…</button>
       <input id="file-input" type="file" accept="image/*" hidden>
       <span id="image-name" class="image-name"></span>
       <span class="spacer"></span>
+      <input id="zoom-slider" type="range" min="25" max="400" step="1" value="100" title="Zoom">
+      <span id="zoom-label" title="Click to fit window">100%</span>
+      <span class="sep"></span>
       <button id="btn-reset">Reset</button>
       <button id="btn-prev">◀</button>
       <span id="candidate-label">— / —</span>
@@ -25,7 +30,7 @@
       <button id="btn-add">Add ★</button>
     </div>
     <div class="hint">
-      Click: new selection · ⇧ Shift+Click: add positive · ⌥ Option+Click: add negative
+      Click: new selection · ⇧ Shift+Click: add positive · ⌥ Option+Click / Right-click: add negative · Middle-drag: pan
     </div>
   </section>
   <aside class="sidebar">

@@ -1,16 +1,21 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; background: #1c1c1e; color: #f2f2f7; }
 main { display: flex; height: 100vh; }
-.canvas-area { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 12px; }
-.canvas-wrap { position: relative; line-height: 0; }
-.canvas-wrap canvas { position: absolute; top: 0; left: 0; }
+.canvas-area { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 12px; min-width: 0; min-height: 0; }
+.canvas-scroll { flex: 1; min-height: 0; width: 100%; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 8px; background: #0f0f10; border-radius: 6px; }
+.canvas-wrap { position: relative; line-height: 0; flex: 0 0 auto; }
+.canvas-wrap canvas { position: absolute; top: 0; left: 0; image-rendering: pixelated; }
 .canvas-wrap canvas:first-child { position: relative; }
 .controls { display: flex; gap: 8px; align-items: center; width: 100%; max-width: 1024px; }
 .controls button { padding: 6px 12px; background: #2c2c2e; color: #f2f2f7; border: 1px solid #48484a; border-radius: 6px; cursor: pointer; font-size: 13px; }
 .controls button:hover { background: #3a3a3c; }
 .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
 .controls .spacer { flex: 1; }
+.controls .sep { width: 1px; align-self: stretch; background: #48484a; margin: 0 4px; }
 #candidate-label { font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
+#zoom-label { font-variant-numeric: tabular-nums; min-width: 48px; text-align: center; font-size: 12px; color: #8e8e93; cursor: pointer; user-select: none; }
+#zoom-label:hover { color: #f2f2f7; }
+#zoom-slider { width: 140px; accent-color: #0a84ff; }
 .image-name { font-size: 12px; color: #8e8e93; font-variant-numeric: tabular-nums; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hint { font-size: 11px; color: #8e8e93; }
 
@@ -25,3 +30,6 @@ main { display: flex; height: 100vh; }
 .union-controls { display: flex; gap: 8px; }
 .union-controls button { flex: 1; padding: 6px; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0a84ff; color: white; padding: 8px 16px; border-radius: 6px; font-size: 13px; }
+
+#drop-overlay { position: fixed; inset: 0; display: none; pointer-events: none; align-items: center; justify-content: center; background: rgba(10, 132, 255, 0.18); border: 3px dashed #0a84ff; color: #f2f2f7; font-size: 24px; font-weight: 600; letter-spacing: 0.5px; z-index: 9999; }
+#drop-overlay.active { display: flex; }

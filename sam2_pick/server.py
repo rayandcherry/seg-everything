@@ -18,6 +18,16 @@ def create_app(picker: SAM2Picker, output_dir: Path) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
+    # Local dev tool — never cache the SPA shell or its static assets,
+    # so frontend edits show up on a normal reload (no ⌘⇧R needed).
+    @app.middleware("http")
+    async def no_cache_static(request, call_next):
+        resp = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith("/static/"):
+            resp.headers["cache-control"] = "no-store"
+        return resp
+
     @app.get("/")
     def index():
         return FileResponse(_STATIC_DIR / "index.html")
@@ -104,8 +114,9 @@ def create_app(picker: SAM2Picker, output_dir: Path) -> FastAPI:
 
     class SaveReq(BaseModel):
         mask_ids: list[str]
+        crop: bool = False  # if true, crop to mask bbox (used for sidebar thumbnails)
 
-    def _compose_alpha_png(mask_ids: list[str]) -> bytes:
+    def _compose_alpha_png(mask_ids: list[str], crop: bool = False) -> bytes:
         if not mask_ids:
             raise HTTPException(400, "mask_ids must not be empty")
         for mid in mask_ids:
@@ -116,11 +127,20 @@ def create_app(picker: SAM2Picker, output_dir: Path) -> FastAPI:
         assert picker.image_orig is not None
         union_inf = picker.union_masks(mask_ids)
         union_orig = picker.upscale_mask(union_inf)
-        return to_alpha_png(picker.image_orig, union_orig)
+        image, mask = picker.image_orig, union_orig
+        if crop:
+            import numpy as np
+            ys, xs = np.where(mask > 0)
+            if xs.size > 0:
+                y0, y1 = int(ys.min()), int(ys.max()) + 1
+                x0, x1 = int(xs.min()), int(xs.max()) + 1
+                image = image[y0:y1, x0:x1]
+                mask = mask[y0:y1, x0:x1]
+        return to_alpha_png(image, mask)
 
     @app.post("/api/save")
     def api_save(req: SaveReq):
-        png = _compose_alpha_png(req.mask_ids)
+        png = _compose_alpha_png(req.mask_ids, crop=req.crop)
         assert picker.image_basename is not None
         path = next_filename(output_dir, picker.image_basename)
         path.write_bytes(png)
@@ -128,7 +148,7 @@ def create_app(picker: SAM2Picker, output_dir: Path) -> FastAPI:
 
     @app.post("/api/copy")
     def api_copy(req: SaveReq):
-        png = _compose_alpha_png(req.mask_ids)
+        png = _compose_alpha_png(req.mask_ids, crop=req.crop)
         return Response(content=png, media_type="image/png")
 
     return app
