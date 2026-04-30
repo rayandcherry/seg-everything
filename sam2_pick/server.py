@@ -2,10 +2,10 @@
 import io
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from sam2_pick.inference import SAM2Picker
 
@@ -13,10 +13,20 @@ from sam2_pick.inference import SAM2Picker
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> FastAPI:
+def create_app(picker: SAM2Picker, output_dir: Path) -> FastAPI:
     app = FastAPI(title="sam2_pick")
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+
+    # Local dev tool — never cache the SPA shell or its static assets,
+    # so frontend edits show up on a normal reload (no ⌘⇧R needed).
+    @app.middleware("http")
+    async def no_cache_static(request, call_next):
+        resp = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith("/static/"):
+            resp.headers["cache-control"] = "no-store"
+        return resp
 
     @app.get("/")
     def index():
@@ -35,8 +45,24 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
         return {
             "original_size": picker.original_size,
             "inference_size": picker.inference_size,
-            "image_basename": image_basename,
+            "image_basename": picker.image_basename,
             "output_dir": str(output_dir),
+        }
+
+    @app.post("/api/load_image")
+    async def api_load_image(file: UploadFile = File(...)):
+        data = await file.read()
+        if not data:
+            raise HTTPException(400, "empty file")
+        basename = Path(file.filename or "image").stem or "image"
+        try:
+            picker.load_image_bytes(data, basename)
+        except UnidentifiedImageError:
+            raise HTTPException(400, "not a recognizable image")
+        return {
+            "original_size": picker.original_size,
+            "inference_size": picker.inference_size,
+            "image_basename": picker.image_basename,
         }
 
     from pydantic import BaseModel, Field
@@ -88,8 +114,9 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
 
     class SaveReq(BaseModel):
         mask_ids: list[str]
+        crop: bool = False  # if true, crop to mask bbox (used for sidebar thumbnails)
 
-    def _compose_alpha_png(mask_ids: list[str]) -> bytes:
+    def _compose_alpha_png(mask_ids: list[str], crop: bool = False) -> bytes:
         if not mask_ids:
             raise HTTPException(400, "mask_ids must not be empty")
         for mid in mask_ids:
@@ -100,18 +127,28 @@ def create_app(picker: SAM2Picker, output_dir: Path, image_basename: str) -> Fas
         assert picker.image_orig is not None
         union_inf = picker.union_masks(mask_ids)
         union_orig = picker.upscale_mask(union_inf)
-        return to_alpha_png(picker.image_orig, union_orig)
+        image, mask = picker.image_orig, union_orig
+        if crop:
+            import numpy as np
+            ys, xs = np.where(mask > 0)
+            if xs.size > 0:
+                y0, y1 = int(ys.min()), int(ys.max()) + 1
+                x0, x1 = int(xs.min()), int(xs.max()) + 1
+                image = image[y0:y1, x0:x1]
+                mask = mask[y0:y1, x0:x1]
+        return to_alpha_png(image, mask)
 
     @app.post("/api/save")
     def api_save(req: SaveReq):
-        png = _compose_alpha_png(req.mask_ids)
-        path = next_filename(output_dir, image_basename)
+        png = _compose_alpha_png(req.mask_ids, crop=req.crop)
+        assert picker.image_basename is not None
+        path = next_filename(output_dir, picker.image_basename)
         path.write_bytes(png)
         return {"path": str(path), "filename": path.name}
 
     @app.post("/api/copy")
     def api_copy(req: SaveReq):
-        png = _compose_alpha_png(req.mask_ids)
+        png = _compose_alpha_png(req.mask_ids, crop=req.crop)
         return Response(content=png, media_type="image/png")
 
     return app
